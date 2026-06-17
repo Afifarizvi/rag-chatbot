@@ -1,4 +1,5 @@
 # RAG Chatbot 📄
+🚀 **Live Demo:** https://rag-chatbot-cnrnubikxjlywztw3kpdjl.streamlit.app
 
 A conversational AI chatbot that answers questions from your PDF documents using Retrieval-Augmented Generation (RAG).
 
