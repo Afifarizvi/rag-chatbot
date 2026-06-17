@@ -85,7 +85,10 @@ st.sidebar.header("Upload a document")
 uploaded_file = st.sidebar.file_uploader("Choose a PDF", type="pdf")
 
 if uploaded_file is not None:
-    save_path = os.path.join("..", "docs", uploaded_file.name)
+    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    docs_dir = os.path.join(base_dir, "docs")
+    os.makedirs(docs_dir, exist_ok=True)
+    save_path = os.path.join(docs_dir, uploaded_file.name)
     with open(save_path, "wb") as f:
         f.write(uploaded_file.getbuffer())
     st.sidebar.success(f"Saved {uploaded_file.name}")

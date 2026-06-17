@@ -4,20 +4,22 @@ from langchain_community.embeddings import HuggingFaceEmbeddings
 from langchain_groq import ChatGroq
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain_core.output_parsers import StrOutputParser
-from langchain_core.runnables import RunnablePassthrough
 from dotenv import load_dotenv
 
 load_dotenv()
 
+base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+vectorstore_dir = os.path.join(base_dir, "vectorstore")
+
 def build_chain():
     embeddings = HuggingFaceEmbeddings(model_name="all-MiniLM-L6-v2")
 
-    index_path = "../vectorstore/index.faiss"
+    index_path = os.path.join(vectorstore_dir, "index.faiss")
     if not os.path.exists(index_path):
         return None, None
 
     vectorstore = FAISS.load_local(
-        "../vectorstore/",
+        vectorstore_dir,
         embeddings,
         allow_dangerous_deserialization=True
     )
@@ -25,23 +27,17 @@ def build_chain():
 
     llm = ChatGroq(model="llama-3.1-8b-instant", temperature=0.3)
 
-    # Step A: Rewrite the question using chat history for better retrieval
     condense_prompt = ChatPromptTemplate.from_messages([
-        ("system", "Given the chat history and a follow-up question, rewrite the "
-                    "follow-up question to be a standalone question that includes "
-                    "any necessary context from the history. If it's already standalone, "
-                    "return it unchanged. Only output the rewritten question, nothing else."),
+        ("system", "Given the chat history and a follow-up question, rewrite it "
+                   "as a standalone question. Only output the rewritten question."),
         MessagesPlaceholder("chat_history"),
         ("human", "{question}")
     ])
-
     condense_chain = condense_prompt | llm | StrOutputParser()
 
-    # Step B: Answer using retrieved context + chat history
     answer_prompt = ChatPromptTemplate.from_messages([
-        ("system", "You are a helpful assistant answering questions based on the "
-                    "provided context. If the answer isn't in the context, say so.\n\n"
-                    "Context:\n{context}"),
+        ("system", "Answer the question based only on the context below. "
+                   "If the answer isn't in the context, say so.\n\nContext:\n{context}"),
         MessagesPlaceholder("chat_history"),
         ("human", "{question}")
     ])
@@ -53,33 +49,24 @@ def build_chain():
         chat_history = inputs.get("chat_history", [])
         question = inputs["question"]
 
-        # Rewrite question using history (skip if no history)
-        if chat_history:
-            standalone_question = condense_chain.invoke({
-                "chat_history": chat_history,
-                "question": question
-            })
-        else:
-            standalone_question = question
+        standalone_question = condense_chain.invoke({
+            "chat_history": chat_history,
+            "question": question
+        }) if chat_history else question
 
-        # Retrieve using the standalone question
         docs = retriever.invoke(standalone_question)
 
-        # Rerank for better relevance
         try:
             from flashrank import Ranker, RerankRequest
             ranker = Ranker(model_name="ms-MARCO-MiniLM-L-12-v2")
             passages = [{"id": i, "text": doc.page_content} for i, doc in enumerate(docs)]
-            rerank_request = RerankRequest(query=standalone_question, passages=passages)
-            reranked = ranker.rerank(rerank_request)
+            reranked = ranker.rerank(RerankRequest(query=standalone_question, passages=passages))
             top_ids = [r["id"] for r in reranked[:3]]
             docs = [docs[i] for i in top_ids]
         except Exception:
-            pass  # fallback to original docs if reranking fails
+            pass
 
         context = format_docs(docs)
-
-        # Generate final answer
         answer = (answer_prompt | llm | StrOutputParser()).invoke({
             "context": context,
             "chat_history": chat_history,
