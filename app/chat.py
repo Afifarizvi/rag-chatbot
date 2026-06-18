@@ -105,14 +105,14 @@ if uploaded_file is not None:
         import shutil
 
         # Delete all files in docs/
-        docs_path = os.path.join("..", "docs")
+        docs_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "docs")
         for f in os.listdir(docs_path):
             file_path = os.path.join(docs_path, f)
         if os.path.isfile(file_path):
             os.remove(file_path)
 
         # Delete the vector store folder
-        vectorstore_path = os.path.join("..", "vectorstore")
+        vectorstore_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "vectorstore")
         if os.path.exists(vectorstore_path):
             shutil.rmtree(vectorstore_path)
             os.makedirs(vectorstore_path)
@@ -124,7 +124,7 @@ if uploaded_file is not None:
     st.sidebar.divider()
     # Show list of indexed documents
     st.sidebar.subheader("📚 Indexed documents")
-    docs_path = os.path.join("..", "docs")
+    docs_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "docs")
     pdf_files = [f for f in os.listdir(docs_path) if f.endswith(".pdf")]
 
     if pdf_files:
