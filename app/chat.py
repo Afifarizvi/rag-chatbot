@@ -52,7 +52,7 @@ if uploaded_file is not None:
 st.sidebar.divider()
 
 # Clear all button
-if st.sidebar.button("️ Clear all documents", type="secondary"):
+if st.sidebar.button("🗑️ Clear all documents", type="secondary"):
     for f in os.listdir(docs_dir):
         file_path = os.path.join(docs_dir, f)
         if os.path.isfile(file_path):
@@ -68,7 +68,7 @@ if st.sidebar.button("️ Clear all documents", type="secondary"):
 st.sidebar.divider()
 
 # Indexed documents with delete buttons
-st.sidebar.subheader(" Indexed documents")
+st.sidebar.subheader("📚 Indexed documents")
 pdf_files = [f for f in os.listdir(docs_dir) if f.endswith(".pdf")]
 
 if pdf_files:
@@ -141,4 +141,16 @@ if query:
         st.write(answer)
         st.session_state.messages.append({"role": "assistant", "content": answer})
 
-        with st.expander(" Sources"):
+        with st.expander("📎 Sources"):
+            seen_sources = []
+            for doc in docs:
+                source = doc.metadata.get("source", "unknown")
+                filename = os.path.basename(source)
+                clean_text = doc.page_content.replace('\x95', '•').replace('\uf0a8', '•')
+                st.markdown(f"**📄 {filename}**")
+                st.caption(clean_text[:300] + "...")
+                st.divider()
+                if filename not in seen_sources:
+                    seen_sources.append(filename)
+            if seen_sources:
+                st.markdown("**Answer sourced from:** " + ", ".join(seen_sources))
