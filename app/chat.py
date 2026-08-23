@@ -1,93 +1,42 @@
+import os
+import shutil
 import streamlit as st
+from langchain_core.messages import HumanMessage, AIMessage
+
+base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+docs_dir = os.path.join(base_dir, "docs")
+vectorstore_dir = os.path.join(base_dir, "vectorstore")
+os.makedirs(docs_dir, exist_ok=True)
+os.makedirs(vectorstore_dir, exist_ok=True)
+
+from ingest import ingest
 from retriever import build_chain
 
 st.set_page_config(page_title="RAG Chatbot", page_icon="📄")
+
 st.markdown("""
 <style>
-    /* Overall page padding */
-    .main .block-container {
-        padding-top: 2rem;
-        max-width: 900px;
-    }
-
-    /* Title styling */
-    h1 {
-        font-weight: 700;
-        color: #1a1a2e;
-        margin-bottom: 0.5rem;
-    }
-
-    /* Sidebar styling */
-    section[data-testid="stSidebar"] {
-        background-color: #f7f7fb;
-        border-right: 1px solid #e0e0e8;
-    }
-
-    section[data-testid="stSidebar"] h2 {
-        font-size: 1.1rem;
-        font-weight: 600;
-        color: #4a4a6a;
-    }
-
-    /* Chat message bubbles */
+    .main .block-container { padding-top: 2rem; max-width: 900px; }
+    h1 { font-weight: 700; color: #1a1a2e; margin-bottom: 0.5rem; }
+    section[data-testid="stSidebar"] { background-color: #f7f7fb; border-right: 1px solid #e0e0e8; }
     [data-testid="stChatMessage"] {
-        background-color: #ffffff;
-        border-radius: 16px;
-        padding: 12px 18px;
-        margin-bottom: 12px;
-        box-shadow: 0 1px 3px rgba(0,0,0,0.06);
-        border: 1px solid #ececf4;
+        background-color: #ffffff; border-radius: 16px; padding: 12px 18px;
+        margin-bottom: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.06); border: 1px solid #ececf4;
     }
-
-    /* User message - different background */
-    [data-testid="stChatMessage"]:has(img[alt="user avatar"]) {
-        background-color: #eef2ff;
-    }
-
-    /* Sources expander */
-    [data-testid="stExpander"] {
-        border-radius: 12px;
-        border: 1px solid #e5e5ef;
-        background-color: #fafafe;
-    }
-
-    /* Chat input */
-    [data-testid="stChatInput"] {
-        border-radius: 14px;
-    }
-
-    /* Buttons */
-    .stButton button {
-        border-radius: 10px;
-        font-weight: 500;
-        background-color: #6366f1;
-        color: white;
-        border: none;
-    }
-
-    .stButton button:hover {
-        background-color: #4f46e5;
-    }
-
-    /* Success/info boxes */
-    .stAlert {
-        border-radius: 10px;
-    }
+    [data-testid="stExpander"] { border-radius: 12px; border: 1px solid #e5e5ef; background-color: #fafafe; }
+    .stButton button { border-radius: 10px; font-weight: 500; background-color: #6366f1; color: white; border: none; }
+    .stButton button:hover { background-color: #4f46e5; }
 </style>
 """, unsafe_allow_html=True)
+
 st.title("📄 Chat with your docs")
 st.caption("Upload PDFs and ask questions — answers are grounded in your documents.")
 
-import os
-from ingest import ingest
-
+# ── SIDEBAR ──
 st.sidebar.header("Upload a document")
 uploaded_file = st.sidebar.file_uploader("Choose a PDF", type="pdf")
 
 if uploaded_file is not None:
-    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    docs_dir = os.path.join(base_dir, "docs")
-    os.makedirs(docs_dir, exist_ok=True)
     save_path = os.path.join(docs_dir, uploaded_file.name)
     with open(save_path, "wb") as f:
         f.write(uploaded_file.getbuffer())
@@ -99,45 +48,68 @@ if uploaded_file is not None:
         st.cache_resource.clear()
         st.sidebar.success("Done! You can now ask questions about this document.")
         st.rerun()
-    st.sidebar.divider()
-    if st.sidebar.button("Clear all documents", type="secondary"):
-        
-        import shutil
 
-        # Delete all files in docs/
-        docs_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "docs")
-        for f in os.listdir(docs_path):
-            file_path = os.path.join(docs_path, f)
+st.sidebar.divider()
+
+# Clear all button
+if st.sidebar.button("️ Clear all documents", type="secondary"):
+    for f in os.listdir(docs_dir):
+        file_path = os.path.join(docs_dir, f)
         if os.path.isfile(file_path):
             os.remove(file_path)
+    if os.path.exists(vectorstore_dir):
+        shutil.rmtree(vectorstore_dir)
+        os.makedirs(vectorstore_dir)
+    st.cache_resource.clear()
+    st.session_state.messages = []
+    st.sidebar.success("Cleared all documents and vector store!")
+    st.rerun()
 
-        # Delete the vector store folder
-        vectorstore_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "vectorstore")
-        if os.path.exists(vectorstore_path):
-            shutil.rmtree(vectorstore_path)
-            os.makedirs(vectorstore_path)
-        st.cache_resource.clear()
-        st.session_state.messages = []
-        st.sidebar.success("Cleared all documents and vector store!")
-        st.rerun()
-        
-    st.sidebar.divider()
-    # Show list of indexed documents
-    st.sidebar.subheader("📚 Indexed documents")
-    docs_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "docs")
-    pdf_files = [f for f in os.listdir(docs_path) if f.endswith(".pdf")]
+st.sidebar.divider()
 
-    if pdf_files:
-        for pdf in pdf_files:
-            st.sidebar.markdown(f"📄 {pdf}")
-        else:
-            st.sidebar.caption("No documents uploaded yet.")
+# Indexed documents with delete buttons
+st.sidebar.subheader(" Indexed documents")
+pdf_files = [f for f in os.listdir(docs_dir) if f.endswith(".pdf")]
 
+if pdf_files:
+    for pdf in pdf_files:
+        col1, col2 = st.sidebar.columns([4, 1])
+        with col1:
+            st.markdown(f"📄 {pdf}")
+        with col2:
+            if st.button("🗑️", key=f"delete_{pdf}"):
+                # Delete the specific PDF
+                file_to_delete = os.path.join(docs_dir, pdf)
+                if os.path.exists(file_to_delete):
+                    os.remove(file_to_delete)
+
+                # Always rebuild vectorstore from scratch
+                if os.path.exists(vectorstore_dir):
+                    shutil.rmtree(vectorstore_dir)
+                os.makedirs(vectorstore_dir)
+
+                # Re-ingest remaining PDFs if any
+                remaining = [f for f in os.listdir(docs_dir) if f.endswith(".pdf")]
+                if remaining:
+                    with st.spinner(f"Rebuilding index without {pdf}..."):
+                        ingest()
+
+                st.cache_resource.clear()
+                st.session_state.messages = []
+                st.rerun()
+else:
+    st.sidebar.caption("No documents uploaded yet.")
+
+# ── MAIN CHAT ──
 @st.cache_resource
 def get_chain():
     return build_chain()
 
 retriever, chain = get_chain()
+
+if chain is None:
+    st.info("👋 No documents indexed yet. Upload a PDF in the sidebar and click 'Process document' to get started.")
+    st.stop()
 
 if "messages" not in st.session_state:
     st.session_state.messages = []
@@ -154,11 +126,8 @@ if query:
         st.write(query)
 
     with st.chat_message("assistant"):
-        # Build chat history in LangChain message format
-        from langchain_core.messages import HumanMessage, AIMessage
-    
         chat_history = []
-        for msg in st.session_state.messages[:-1]:  # exclude the current question
+        for msg in st.session_state.messages[:-1]:
             if msg["role"] == "user":
                 chat_history.append(HumanMessage(content=msg["content"]))
             else:
@@ -168,22 +137,8 @@ if query:
             result = chain({"question": query, "chat_history": chat_history})
             answer = result["answer"]
             docs = result["source_documents"]
+
         st.write(answer)
         st.session_state.messages.append({"role": "assistant", "content": answer})
 
-        with st.expander("📎 Sources"):
-            seen_sources = []
-            for doc in docs:
-                source = doc.metadata.get("source", "unknown")
-                filename = os.path.basename(source)
-                clean_text = doc.page_content.replace('\x95', '•').replace('\uf0a8', '•')
-
-                st.markdown(f"**📄 {filename}**")
-                st.caption(clean_text[:300] + "...")
-                st.divider()
-
-                if filename not in seen_sources:
-                    seen_sources.append(filename)
-
-            if seen_sources:
-                st.markdown("**Answer sourced from:** " + ", ".join(seen_sources))
+        with st.expander(" Sources"):
