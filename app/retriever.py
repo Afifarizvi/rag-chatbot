@@ -25,7 +25,7 @@ def build_chain():
     )
     retriever = vectorstore.as_retriever(search_kwargs={"k": 4})
 
-    llm = ChatGroq(model="llama-3.1-8b-instant", temperature=0.3)
+    llm = ChatGroq(model="llama3-8b-8192", temperature=0.3)
 
     condense_prompt = ChatPromptTemplate.from_messages([
         ("system", "Given the chat history and a follow-up question, rewrite it "
